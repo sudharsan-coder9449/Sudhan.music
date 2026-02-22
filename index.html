@@ -1,0 +1,1053 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0"/>
+<title>Aura — Music Player</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.development.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.development.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
+<script src="https://cdn.tailwindcss.com"></script>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0c0c12;
+    --surface: #14141e;
+    --surface2: #1c1c28;
+    --border: rgba(255,255,255,0.07);
+    --text: #f0f0f8;
+    --muted: #55556a;
+    --c1: #a78bfa;
+    --c2: #60a5fa;
+  }
+
+  * { -webkit-tap-highlight-color: transparent; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Outfit', sans-serif;
+    min-height: 100vh;
+    min-height: 100dvh;
+    overflow-x: hidden;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  /* BG orbs */
+  .orb {
+    position: fixed;
+    border-radius: 50%;
+    filter: blur(90px);
+    opacity: 0.1;
+    pointer-events: none;
+    transition: background 1s ease;
+  }
+
+  /* Glass */
+  .glass {
+    background: rgba(255,255,255,0.04);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid var(--border);
+  }
+
+  /* Vinyl */
+  .vinyl {
+    border-radius: 50%;
+    position: relative;
+    overflow: hidden;
+  }
+  .vinyl::before {
+    content: '';
+    position: absolute; inset: 0;
+    background: repeating-radial-gradient(
+      circle at center,
+      transparent 0px, transparent 9px,
+      rgba(0,0,0,0.18) 10px, transparent 11px
+    );
+    border-radius: 50%;
+    z-index: 1;
+  }
+  .vinyl-center {
+    position: absolute; top: 50%; left: 50%;
+    transform: translate(-50%,-50%);
+    z-index: 2;
+    border-radius: 50%;
+    background: var(--bg);
+    border: 2px solid rgba(255,255,255,0.08);
+  }
+  .vinyl-dot {
+    position: absolute; top: 50%; left: 50%;
+    transform: translate(-50%,-50%);
+    z-index: 3;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.25);
+  }
+
+  @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+  .spinning { animation: spin 18s linear infinite; }
+  .paused { animation-play-state: paused; }
+
+  /* Progress */
+  .prog-wrap {
+    height: 4px;
+    background: rgba(255,255,255,0.08);
+    border-radius: 99px;
+    cursor: pointer;
+    position: relative;
+    transition: height 0.15s;
+  }
+  .prog-wrap:hover, .prog-wrap:active { height: 6px; }
+  .prog-fill {
+    height: 100%;
+    border-radius: 99px;
+    background: linear-gradient(90deg, var(--c1), var(--c2));
+    position: relative;
+    pointer-events: none;
+  }
+  .prog-thumb {
+    position: absolute; right: -7px; top: 50%;
+    transform: translateY(-50%);
+    width: 14px; height: 14px;
+    background: white;
+    border-radius: 50%;
+    opacity: 0;
+    transition: opacity 0.15s;
+    box-shadow: 0 0 8px rgba(0,0,0,0.6);
+  }
+  .prog-wrap:hover .prog-thumb { opacity: 1; }
+
+  /* Volume */
+  input[type=range] {
+    -webkit-appearance: none;
+    appearance: none;
+    height: 3px;
+    border-radius: 99px;
+    outline: none;
+    cursor: pointer;
+    background: rgba(255,255,255,0.12);
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 14px; height: 14px;
+    background: white;
+    border-radius: 50%;
+    cursor: pointer;
+    box-shadow: 0 0 6px rgba(0,0,0,0.4);
+  }
+
+  /* Buttons */
+  .icon-btn {
+    display: flex; align-items: center; justify-content: center;
+    background: none; border: none;
+    color: var(--muted);
+    cursor: pointer;
+    transition: all 0.2s;
+    border-radius: 50%;
+    padding: 8px;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .icon-btn:hover, .icon-btn:active { color: white; transform: scale(1.1); }
+  .icon-btn.on { color: var(--c1); }
+
+  .play-btn {
+    width: 62px; height: 62px;
+    border-radius: 50%;
+    border: none;
+    cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 24px;
+    background: linear-gradient(135deg, var(--c1), var(--c2));
+    color: black;
+    transition: all 0.2s;
+    box-shadow: 0 0 28px rgba(167,139,250,0.35);
+    -webkit-tap-highlight-color: transparent;
+  }
+  .play-btn:active { transform: scale(0.93); }
+
+  /* Song list item */
+  .song-row {
+    display: flex; align-items: center; gap: 12px;
+    padding: 10px 14px;
+    border-radius: 14px;
+    cursor: pointer;
+    transition: background 0.15s;
+    border: 1px solid transparent;
+  }
+  .song-row:hover { background: rgba(255,255,255,0.04); }
+  .song-row:active { background: rgba(255,255,255,0.06); }
+  .song-row.active {
+    background: rgba(167,139,250,0.08);
+    border-color: rgba(167,139,250,0.2);
+  }
+
+  /* EQ bars */
+  .eq { display: flex; align-items: flex-end; gap: 2px; height: 14px; }
+  .eq span {
+    width: 3px; border-radius: 1px;
+    background: var(--c1);
+    animation: eqb 0.5s ease-in-out infinite;
+  }
+  .eq span:nth-child(2) { animation-delay: 0.15s; }
+  .eq span:nth-child(3) { animation-delay: 0.3s; }
+  @keyframes eqb {
+    0%,100% { height: 3px; }
+    50% { height: 13px; }
+  }
+
+  /* Drop zone */
+  .drop-zone {
+    border: 2px dashed rgba(167,139,250,0.25);
+    border-radius: 20px;
+    transition: all 0.2s;
+  }
+  .drop-zone.drag-over {
+    border-color: var(--c1);
+    background: rgba(167,139,250,0.06);
+  }
+
+  /* Wave bars (decorative) */
+  .wave-bar {
+    width: 3px; border-radius: 99px;
+    animation: waveb 1s ease-in-out infinite;
+  }
+  @keyframes waveb {
+    0%,100% { transform: scaleY(0.3); opacity: 0.5; }
+    50% { transform: scaleY(1); opacity: 1; }
+  }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.08); border-radius: 99px; }
+
+  /* Animations */
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(20px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .fade-up { animation: fadeUp 0.5s cubic-bezier(0.22,1,0.36,1) forwards; }
+  .d1 { animation-delay: 0.05s; opacity: 0; }
+  .d2 { animation-delay: 0.12s; opacity: 0; }
+  .d3 { animation-delay: 0.2s; opacity: 0; }
+
+  /* Mobile bottom bar */
+  .mobile-bar {
+    position: fixed; bottom: 0; left: 0; right: 0;
+    z-index: 100;
+    background: rgba(12,12,18,0.92);
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+    border-top: 1px solid rgba(255,255,255,0.07);
+    padding: 12px 16px 20px;
+    padding-bottom: max(20px, env(safe-area-inset-bottom));
+  }
+
+  /* Waveform mini */
+  .mini-wave { display: flex; align-items: center; gap: 1.5px; }
+  .mini-wave span {
+    width: 2.5px; border-radius: 99px;
+    animation: waveb 0.8s ease-in-out infinite;
+    background: var(--c1);
+  }
+
+  /* Upload button shimmer */
+  @keyframes shimmer {
+    0% { background-position: -200% 0; }
+    100% { background-position: 200% 0; }
+  }
+  .shimmer-btn {
+    background: linear-gradient(90deg, rgba(167,139,250,0.15) 25%, rgba(167,139,250,0.3) 50%, rgba(167,139,250,0.15) 75%);
+    background-size: 200% 100%;
+    animation: shimmer 2s infinite;
+  }
+
+  /* Responsive */
+  @media (max-width: 768px) {
+    .desktop-only { display: none !important; }
+    .mobile-only { display: flex !important; }
+  }
+  @media (min-width: 769px) {
+    .mobile-only { display: none !important; }
+    .desktop-bar { display: none !important; }
+  }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useEffect, useRef, useCallback } = React;
+
+// ─── UTILS ─────────────────────────────────────────────────────────────────
+const fmt = s => {
+  if (!s || isNaN(s)) return '0:00';
+  const m = Math.floor(s / 60), sec = Math.floor(s % 60);
+  return `${m}:${String(sec).padStart(2,'0')}`;
+};
+
+const COLORS = [
+  ['#a78bfa','#60a5fa'], ['#f472b6','#fb923c'], ['#34d399','#06b6d4'],
+  ['#fbbf24','#f87171'], ['#818cf8','#c084fc'], ['#4ade80','#facc15'],
+];
+
+const getColor = i => COLORS[i % COLORS.length];
+
+// ─── ICONS ──────────────────────────────────────────────────────────────────
+const PlayIcon = () => (
+  <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
+    <polygon points="5,3 19,12 5,21"/>
+  </svg>
+);
+const PauseIcon = () => (
+  <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
+    <rect x="6" y="4" width="4" height="16"/>
+    <rect x="14" y="4" width="4" height="16"/>
+  </svg>
+);
+const PrevIcon = () => (
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+    <polygon points="19,20 9,12 19,4"/>
+    <rect x="5" y="4" width="2" height="16"/>
+  </svg>
+);
+const NextIcon = () => (
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+    <polygon points="5,4 15,12 5,20"/>
+    <rect x="17" y="4" width="2" height="16"/>
+  </svg>
+);
+const ShuffleIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <polyline points="16,3 21,3 21,8"/>
+    <line x1="4" y1="20" x2="21" y2="3"/>
+    <polyline points="21,16 21,21 16,21"/>
+    <line x1="4" y1="4" x2="9" y2="9"/>
+  </svg>
+);
+const RepeatIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <polyline points="17,1 21,5 17,9"/>
+    <path d="M3,11V9a4,4,0,0,1,4-4H21"/>
+    <polyline points="7,23 3,19 7,15"/>
+    <path d="M21,13v2a4,4,0,0,1-4,4H3"/>
+  </svg>
+);
+const HeartIcon = ({filled}) => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill={filled ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2">
+    <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
+  </svg>
+);
+const VolumeIcon = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+    <polygon points="11,5 6,9 2,9 2,15 6,15 11,19"/>
+    <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+    <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+  </svg>
+);
+const UploadIcon = () => (
+  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+    <polyline points="17,8 12,3 7,8"/>
+    <line x1="12" y1="3" x2="12" y2="15"/>
+  </svg>
+);
+const MusicIcon = () => (
+  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+    <path d="M9 18V5l12-2v13"/>
+    <circle cx="6" cy="18" r="3"/>
+    <circle cx="18" cy="16" r="3"/>
+  </svg>
+);
+const TrashIcon = () => (
+  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+    <polyline points="3,6 5,6 21,6"/>
+    <path d="M19,6l-1,14H6L5,6"/>
+    <path d="M10,11v6"/>
+    <path d="M14,11v6"/>
+  </svg>
+);
+
+// ─── VINYL ART ──────────────────────────────────────────────────────────────
+function VinylArt({ song, playing, size = 220 }) {
+  const [c1, c2] = song ? getColor(song.idx) : ['#a78bfa','#60a5fa'];
+  const cSize = size * 0.22;
+  const dotSize = size * 0.07;
+
+  return (
+    <div className={`vinyl spinning ${!playing ? 'paused' : ''}`}
+      style={{
+        width: size, height: size, flexShrink: 0,
+        background: `conic-gradient(${c1} 0deg, ${c2} 90deg, #1a1a2e 180deg, ${c1} 270deg, ${c2} 360deg)`,
+        boxShadow: playing
+          ? `0 0 50px ${c1}44, 0 16px 40px rgba(0,0,0,0.7)`
+          : `0 8px 32px rgba(0,0,0,0.6)`,
+        transition: 'box-shadow 0.5s ease',
+      }}>
+      <div className="vinyl-center" style={{ width: cSize, height: cSize }}/>
+      <div className="vinyl-dot" style={{ width: dotSize, height: dotSize }}/>
+    </div>
+  );
+}
+
+// ─── WAVE DECORATION ────────────────────────────────────────────────────────
+function WaveBars({ playing, color, count = 16 }) {
+  const heights = [4, 7, 5, 9, 6, 8, 4, 7, 5, 8, 6, 9, 4, 7, 5, 6];
+  return (
+    <div style={{ display: 'flex', alignItems: 'flex-end', gap: 2, height: 30 }}>
+      {Array.from({length: count}).map((_, i) => (
+        <div key={i} className="wave-bar" style={{
+          height: (heights[i % heights.length] * 2.8) + 'px',
+          background: color,
+          animationDelay: `${i * 0.06}s`,
+          animationPlayState: playing ? 'running' : 'paused',
+        }}/>
+      ))}
+    </div>
+  );
+}
+
+// ─── EMPTY STATE ────────────────────────────────────────────────────────────
+function EmptyState({ onUpload }) {
+  const [drag, setDrag] = useState(false);
+  const inputRef = useRef();
+
+  const handleDrop = e => {
+    e.preventDefault(); setDrag(false);
+    const files = Array.from(e.dataTransfer.files).filter(f => f.type.startsWith('audio/'));
+    if (files.length) onUpload(files);
+  };
+
+  return (
+    <div style={{
+      display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center',
+      minHeight:'100vh', padding:'32px', textAlign:'center',
+    }}>
+      {/* Background orbs */}
+      <div className="orb" style={{width:400,height:400,top:-100,left:-100,background:'#a78bfa'}}/>
+      <div className="orb" style={{width:300,height:300,bottom:-80,right:-80,background:'#60a5fa'}}/>
+
+      <div style={{position:'relative', zIndex:1, maxWidth:400, width:'100%'}}>
+        <div style={{marginBottom:32}}>
+          <h1 style={{
+            fontSize:'clamp(28px,6vw,40px)', fontWeight:800, letterSpacing:'-0.03em',
+            background:'linear-gradient(135deg,#a78bfa,#60a5fa)',
+            WebkitBackgroundClip:'text', WebkitTextFillColor:'transparent', marginBottom:8,
+          }}>Aura Player</h1>
+          <p style={{color:'rgba(255,255,255,0.3)', fontSize:15}}>உங்கள் music-ஐ upload பண்ணுங்க</p>
+        </div>
+
+        <div
+          className={`drop-zone ${drag ? 'drag-over' : ''}`}
+          onDragOver={e=>{e.preventDefault();setDrag(true)}}
+          onDragLeave={()=>setDrag(false)}
+          onDrop={handleDrop}
+          onClick={()=>inputRef.current.click()}
+          style={{
+            padding:'40px 24px', cursor:'pointer',
+            display:'flex', flexDirection:'column', alignItems:'center', gap:16,
+            borderRadius:24, marginBottom:20,
+            background: drag ? 'rgba(167,139,250,0.08)' : 'rgba(255,255,255,0.02)',
+          }}>
+          <div style={{
+            width:72, height:72, borderRadius:18,
+            background:'rgba(167,139,250,0.12)',
+            display:'flex',alignItems:'center',justifyContent:'center',
+            color:'#a78bfa',
+          }}>
+            <UploadIcon/>
+          </div>
+          <div>
+            <p style={{fontWeight:600, fontSize:16, marginBottom:6}}>
+              {drag ? 'Drop பண்ணுங்க! 🎵' : 'Songs Upload பண்ணுங்க'}
+            </p>
+            <p style={{color:'rgba(255,255,255,0.3)', fontSize:13}}>
+              Drag & drop (அ) click பண்ணி select பண்ணுங்க<br/>
+              MP3, WAV, OGG, FLAC support
+            </p>
+          </div>
+        </div>
+
+        <input ref={inputRef} type="file" accept="audio/*" multiple
+          style={{display:'none'}}
+          onChange={e=>onUpload(Array.from(e.target.files))}/>
+
+        <div style={{display:'flex', justifyContent:'center', gap:24, marginTop:24}}>
+          {[['🎵','MP3'],['🎼','WAV'],['🎧','OGG'],['💿','FLAC']].map(([e,l])=>(
+            <div key={l} style={{textAlign:'center'}}>
+              <div style={{fontSize:22, marginBottom:4}}>{e}</div>
+              <div style={{fontSize:11, color:'rgba(255,255,255,0.25)', fontWeight:500}}>{l}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── MAIN APP ────────────────────────────────────────────────────────────────
+function App() {
+  const [songs, setSongs] = useState([]);
+  const [currentIdx, setCurrentIdx] = useState(null);
+  const [playing, setPlaying] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [volume, setVolume] = useState(0.8);
+  const [shuffle, setShuffle] = useState(false);
+  const [repeat, setRepeat] = useState(false);
+  const [liked, setLiked] = useState(new Set());
+  const [tab, setTab] = useState('all'); // all | liked
+  const [view, setView] = useState('player'); // player | queue (mobile)
+  const [drag, setDrag] = useState(false);
+
+  const audioRef = useRef(null);
+  const fileInputRef = useRef();
+  const progressRef = useRef();
+
+  const currentSong = currentIdx !== null ? songs[currentIdx] : null;
+  const [c1, c2] = currentSong ? getColor(currentSong.idx) : ['#a78bfa','#60a5fa'];
+
+  // ── Audio setup ─────────────────────────────────────────────────────────
+  useEffect(() => {
+    const audio = new Audio();
+    audio.volume = volume;
+    audioRef.current = audio;
+
+    const onTimeUpdate = () => {
+      setCurrentTime(audio.currentTime);
+      if (audio.duration) setProgress((audio.currentTime / audio.duration) * 100);
+    };
+    const onLoadedMetadata = () => setDuration(audio.duration);
+    const onEnded = () => handleEnded();
+
+    audio.addEventListener('timeupdate', onTimeUpdate);
+    audio.addEventListener('loadedmetadata', onLoadedMetadata);
+    audio.addEventListener('ended', onEnded);
+
+    return () => {
+      audio.pause();
+      audio.removeEventListener('timeupdate', onTimeUpdate);
+      audio.removeEventListener('loadedmetadata', onLoadedMetadata);
+      audio.removeEventListener('ended', onEnded);
+    };
+  }, []);
+
+  const handleEnded = useCallback(() => {
+    if (repeat) {
+      audioRef.current.currentTime = 0;
+      audioRef.current.play();
+    } else {
+      setCurrentIdx(prev => {
+        if (prev === null) return null;
+        const next = shuffle
+          ? Math.floor(Math.random() * songs.length)
+          : (prev + 1) % songs.length;
+        return next;
+      });
+    }
+  }, [repeat, shuffle, songs.length]);
+
+  // Update ended handler when deps change
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    audio.removeEventListener('ended', handleEnded);
+    audio.addEventListener('ended', handleEnded);
+    return () => audio.removeEventListener('ended', handleEnded);
+  }, [handleEnded]);
+
+  // ── Load song when idx changes ──────────────────────────────────────────
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio || currentIdx === null || !songs[currentIdx]) return;
+    audio.src = songs[currentIdx].url;
+    audio.load();
+    audio.play().then(() => setPlaying(true)).catch(() => setPlaying(false));
+  }, [currentIdx]);
+
+  // ── Volume ──────────────────────────────────────────────────────────────
+  useEffect(() => {
+    if (audioRef.current) audioRef.current.volume = volume;
+  }, [volume]);
+
+  // ── Upload files ────────────────────────────────────────────────────────
+  const handleFiles = useCallback((files) => {
+    const audioFiles = files.filter(f => f.type.startsWith('audio/'));
+    if (!audioFiles.length) return;
+
+    const newSongs = audioFiles.map((file, i) => {
+      const name = file.name.replace(/\.[^.]+$/, '');
+      const parts = name.split(' - ');
+      return {
+        id: Date.now() + i,
+        idx: songs.length + i,
+        title: parts.length > 1 ? parts.slice(1).join(' - ').trim() : name,
+        artist: parts.length > 1 ? parts[0].trim() : 'Unknown Artist',
+        file,
+        url: URL.createObjectURL(file),
+        duration: 0,
+      };
+    });
+
+    setSongs(prev => {
+      const updated = [...prev, ...newSongs];
+      if (prev.length === 0) {
+        setTimeout(() => setCurrentIdx(0), 100);
+      }
+      return updated;
+    });
+  }, [songs.length]);
+
+  // ── Controls ─────────────────────────────────────────────────────────────
+  const togglePlay = () => {
+    const audio = audioRef.current;
+    if (!audio || currentIdx === null) return;
+    if (playing) { audio.pause(); setPlaying(false); }
+    else { audio.play(); setPlaying(true); }
+  };
+
+  const handlePrev = () => {
+    if (currentTime > 3) {
+      audioRef.current.currentTime = 0; return;
+    }
+    setCurrentIdx(prev => prev === null ? 0 : (prev - 1 + songs.length) % songs.length);
+  };
+
+  const handleNext = () => {
+    setCurrentIdx(prev => {
+      if (prev === null) return 0;
+      return shuffle ? Math.floor(Math.random() * songs.length) : (prev + 1) % songs.length;
+    });
+  };
+
+  const handleProgressClick = (e) => {
+    const audio = audioRef.current;
+    if (!audio || !audio.duration) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const pct = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    audio.currentTime = pct * audio.duration;
+  };
+
+  // Touch progress
+  const handleProgressTouch = (e) => {
+    const audio = audioRef.current;
+    if (!audio || !audio.duration) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const touch = e.touches[0] || e.changedTouches[0];
+    const pct = Math.max(0, Math.min(1, (touch.clientX - rect.left) / rect.width));
+    audio.currentTime = pct * audio.duration;
+  };
+
+  const toggleLike = (id, e) => {
+    if (e) e.stopPropagation();
+    setLiked(prev => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  };
+
+  const removeSong = (id, e) => {
+    e.stopPropagation();
+    setSongs(prev => {
+      const idx = prev.findIndex(s => s.id === id);
+      const next = prev.filter(s => s.id !== id);
+      if (currentIdx === idx) {
+        if (next.length === 0) { audioRef.current?.pause(); setPlaying(false); setCurrentIdx(null); }
+        else setCurrentIdx(Math.min(idx, next.length - 1));
+      } else if (currentIdx > idx) {
+        setCurrentIdx(c => c - 1);
+      }
+      return next;
+    });
+  };
+
+  // Drag & drop on main UI
+  const handleDrop = (e) => {
+    e.preventDefault(); setDrag(false);
+    handleFiles(Array.from(e.dataTransfer.files));
+  };
+
+  if (songs.length === 0) return <EmptyState onUpload={handleFiles}/>;
+
+  const displaySongs = tab === 'liked' ? songs.filter(s => liked.has(s.id)) : songs;
+
+  // ── SONG LIST ─────────────────────────────────────────────────────────────
+  const SongList = () => (
+    <div style={{flex:1, overflowY:'auto', display:'flex', flexDirection:'column', gap:2}}>
+      {displaySongs.length === 0 && (
+        <div style={{textAlign:'center', padding:'48px 0', color:'rgba(255,255,255,0.2)'}}>
+          <div style={{fontSize:32, marginBottom:8}}>💔</div>
+          <p style={{fontSize:14}}>Liked songs இல்லை</p>
+        </div>
+      )}
+      {displaySongs.map((song) => {
+        const isActive = songs[currentIdx]?.id === song.id;
+        const [sc1] = getColor(song.idx);
+        return (
+          <div key={song.id} className={`song-row ${isActive ? 'active' : ''}`}
+            onClick={() => { const i = songs.findIndex(s=>s.id===song.id); setCurrentIdx(i); }}>
+            {/* Art */}
+            <div style={{
+              width:42, height:42, borderRadius:10, flexShrink:0,
+              background:`conic-gradient(${getColor(song.idx)[0]}, ${getColor(song.idx)[1]}, ${getColor(song.idx)[0]})`,
+              display:'flex',alignItems:'center',justifyContent:'center',
+              boxShadow: isActive ? `0 0 14px ${sc1}55` : 'none',
+            }}>
+              {isActive && playing ? (
+                <div className="eq">
+                  <span/><span/><span/>
+                </div>
+              ) : (
+                <MusicIcon/>
+              )}
+            </div>
+            {/* Info */}
+            <div style={{flex:1, minWidth:0}}>
+              <p style={{
+                fontSize:13, fontWeight:600,
+                whiteSpace:'nowrap', overflow:'hidden', textOverflow:'ellipsis',
+                color: isActive ? 'white' : 'rgba(255,255,255,0.8)',
+              }}>{song.title}</p>
+              <p style={{fontSize:12, color:'rgba(255,255,255,0.3)', marginTop:2,
+                whiteSpace:'nowrap', overflow:'hidden', textOverflow:'ellipsis'
+              }}>{song.artist}</p>
+            </div>
+            {/* Actions */}
+            <div style={{display:'flex', alignItems:'center', gap:4, flexShrink:0}}>
+              <button className="icon-btn" style={{
+                color: liked.has(song.id) ? sc1 : 'rgba(255,255,255,0.2)',
+                padding:6,
+              }} onClick={e=>toggleLike(song.id,e)}>
+                <HeartIcon filled={liked.has(song.id)}/>
+              </button>
+              <button className="icon-btn" style={{color:'rgba(255,255,255,0.2)', padding:6}}
+                onClick={e=>removeSong(song.id,e)}>
+                <TrashIcon/>
+              </button>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+
+  // ── PLAYER CONTROLS ───────────────────────────────────────────────────────
+  const PlayerControls = ({compact=false}) => (
+    <div style={{display:'flex', flexDirection:'column', gap: compact ? 10 : 16}}>
+      {/* Progress */}
+      <div>
+        <div className="prog-wrap" ref={progressRef}
+          onClick={handleProgressClick}
+          onTouchMove={handleProgressTouch}
+          onTouchEnd={handleProgressTouch}>
+          <div className="prog-fill" style={{width:`${progress}%`}}>
+            <div className="prog-thumb"/>
+          </div>
+        </div>
+        <div style={{display:'flex',justifyContent:'space-between',marginTop:6,
+          fontSize:11, color:'rgba(255,255,255,0.3)', fontFamily:'DM Mono,monospace'}}>
+          <span>{fmt(currentTime)}</span>
+          <span>{fmt(duration)}</span>
+        </div>
+      </div>
+
+      {/* Buttons */}
+      <div style={{display:'flex', alignItems:'center', justifyContent:'center', gap: compact ? 6 : 10}}>
+        <button className={`icon-btn ${shuffle?'on':''}`} onClick={()=>setShuffle(s=>!s)}>
+          <ShuffleIcon/>
+        </button>
+        <button className="icon-btn" style={{width:44,height:44}} onClick={handlePrev}>
+          <PrevIcon/>
+        </button>
+        <button className="play-btn" onClick={togglePlay}
+          style={{background:`linear-gradient(135deg,${c1},${c2})`, boxShadow:`0 0 28px ${c1}44`}}>
+          {playing ? <PauseIcon/> : <PlayIcon/>}
+        </button>
+        <button className="icon-btn" style={{width:44,height:44}} onClick={handleNext}>
+          <NextIcon/>
+        </button>
+        <button className={`icon-btn ${repeat?'on':''}`} onClick={()=>setRepeat(r=>!r)}>
+          <RepeatIcon/>
+        </button>
+      </div>
+
+      {/* Volume */}
+      {!compact && (
+        <div style={{display:'flex', alignItems:'center', gap:10}}>
+          <span style={{color:'rgba(255,255,255,0.3)'}}><VolumeIcon/></span>
+          <input type="range" min={0} max={1} step={0.01} value={volume}
+            onChange={e=>setVolume(+e.target.value)}
+            style={{flex:1, accentColor:c1}}/>
+          <span style={{fontSize:11, color:'rgba(255,255,255,0.3)', fontFamily:'DM Mono,monospace', minWidth:32}}>
+            {Math.round(volume*100)}%
+          </span>
+        </div>
+      )}
+    </div>
+  );
+
+  return (
+    <div
+      onDragOver={e=>{e.preventDefault();setDrag(true)}}
+      onDragLeave={()=>setDrag(false)}
+      onDrop={handleDrop}
+      style={{minHeight:'100vh', minHeight:'100dvh', position:'relative'}}>
+
+      {/* BG orbs */}
+      <div className="orb" style={{width:500,height:500,top:-150,left:-150,background:c1,transition:'background 1s'}}/>
+      <div className="orb" style={{width:400,height:400,bottom:-100,right:-100,background:c2,transition:'background 1s'}}/>
+
+      {/* Drag overlay */}
+      {drag && (
+        <div style={{
+          position:'fixed', inset:0, zIndex:200,
+          background:'rgba(167,139,250,0.08)',
+          border:'3px dashed rgba(167,139,250,0.5)',
+          display:'flex', alignItems:'center', justifyContent:'center',
+          pointerEvents:'none',
+        }}>
+          <div style={{textAlign:'center', color:'#a78bfa'}}>
+            <div style={{fontSize:48, marginBottom:8}}>🎵</div>
+            <p style={{fontSize:18, fontWeight:600}}>Drop your songs here!</p>
+          </div>
+        </div>
+      )}
+
+      {/* ═══ DESKTOP LAYOUT ═══ */}
+      <div className="desktop-only" style={{
+        maxWidth:960, margin:'0 auto', padding:'24px',
+        display:'grid', gridTemplateColumns:'1fr 1fr', gap:20, minHeight:'100vh', alignItems:'center',
+      }}>
+        {/* LEFT — Player */}
+        <div className="glass fade-up" style={{borderRadius:28, padding:36, display:'flex', flexDirection:'column', gap:24}}>
+          {/* Header */}
+          <div style={{display:'flex', alignItems:'center', justifyContent:'space-between'}}>
+            <div>
+              <h1 style={{
+                fontSize:22, fontWeight:800, letterSpacing:'-0.03em',
+                background:`linear-gradient(135deg,${c1},${c2})`,
+                WebkitBackgroundClip:'text', WebkitTextFillColor:'transparent',
+              }}>Aura Player</h1>
+              <p style={{fontSize:12, color:'rgba(255,255,255,0.25)', marginTop:2}}>{songs.length} songs</p>
+            </div>
+            <WaveBars playing={playing} color={c1} count={14}/>
+          </div>
+
+          {/* Vinyl */}
+          <div style={{display:'flex', justifyContent:'center'}}>
+            <VinylArt song={currentSong} playing={playing} size={210}/>
+          </div>
+
+          {/* Song info */}
+          <div style={{display:'flex', alignItems:'flex-start', justifyContent:'space-between'}}>
+            <div style={{minWidth:0, flex:1}}>
+              <p style={{
+                fontSize:20, fontWeight:700, letterSpacing:'-0.02em',
+                whiteSpace:'nowrap', overflow:'hidden', textOverflow:'ellipsis',
+              }}>{currentSong?.title || 'Select a song'}</p>
+              <p style={{fontSize:14, color:'rgba(255,255,255,0.4)', marginTop:3}}>
+                {currentSong?.artist || ''}
+              </p>
+            </div>
+            <button className="icon-btn" style={{
+              color: currentSong && liked.has(currentSong.id) ? c1 : 'rgba(255,255,255,0.25)',
+              flexShrink:0, marginLeft:8,
+            }} onClick={e=>currentSong&&toggleLike(currentSong.id,e)}>
+              <HeartIcon filled={currentSong && liked.has(currentSong.id)}/>
+            </button>
+          </div>
+
+          <PlayerControls/>
+        </div>
+
+        {/* RIGHT — Queue */}
+        <div className="glass fade-up d1" style={{borderRadius:28, padding:28, display:'flex', flexDirection:'column', gap:16, height:580}}>
+          {/* Tabs + Add */}
+          <div style={{display:'flex', alignItems:'center', justifyContent:'space-between'}}>
+            <div style={{display:'flex', gap:4, background:'rgba(255,255,255,0.05)', borderRadius:99, padding:3}}>
+              {['all','liked'].map(t=>(
+                <button key={t} onClick={()=>setTab(t)} style={{
+                  padding:'5px 16px', borderRadius:99, border:'none', cursor:'pointer',
+                  fontSize:12, fontWeight:500, transition:'all 0.2s',
+                  background: tab===t ? 'rgba(255,255,255,0.1)' : 'transparent',
+                  color: tab===t ? 'white' : 'rgba(255,255,255,0.4)',
+                }}>
+                  {t === 'all' ? `All (${songs.length})` : `Liked (${liked.size})`}
+                </button>
+              ))}
+            </div>
+            <button onClick={()=>fileInputRef.current.click()}
+              style={{
+                display:'flex', alignItems:'center', gap:6,
+                padding:'6px 14px', borderRadius:99, border:'none', cursor:'pointer',
+                background:'rgba(167,139,250,0.15)', color:'#a78bfa',
+                fontSize:12, fontWeight:600, transition:'all 0.2s',
+              }}>
+              <span style={{fontSize:14}}>+</span> Add Songs
+            </button>
+          </div>
+
+          <SongList/>
+
+          {/* Stats */}
+          <div style={{
+            display:'grid', gridTemplateColumns:'1fr 1fr 1fr',
+            gap:8, paddingTop:14,
+            borderTop:'1px solid rgba(255,255,255,0.06)',
+          }}>
+            {[['Songs', songs.length],['Liked', liked.size],['Vol', `${Math.round(volume*100)}%`]].map(([l,v])=>(
+              <div key={l} style={{textAlign:'center'}}>
+                <p style={{
+                  fontSize:17, fontWeight:700,
+                  background:`linear-gradient(135deg,${c1},${c2})`,
+                  WebkitBackgroundClip:'text', WebkitTextFillColor:'transparent',
+                }}>{v}</p>
+                <p style={{fontSize:11, color:'rgba(255,255,255,0.25)', marginTop:1}}>{l}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* ═══ MOBILE LAYOUT ═══ */}
+      <div className="mobile-only" style={{
+        flexDirection:'column', minHeight:'100dvh',
+        paddingBottom:140,
+      }}>
+        {/* Mobile header */}
+        <div style={{
+          display:'flex', alignItems:'center', justifyContent:'space-between',
+          padding:'16px 20px 12px',
+          position:'sticky', top:0, zIndex:10,
+          background:'rgba(12,12,18,0.85)',
+          backdropFilter:'blur(20px)',
+          borderBottom:'1px solid rgba(255,255,255,0.05)',
+        }}>
+          <h1 style={{
+            fontSize:18, fontWeight:800,
+            background:`linear-gradient(135deg,${c1},${c2})`,
+            WebkitBackgroundClip:'text', WebkitTextFillColor:'transparent',
+          }}>Aura Player</h1>
+          {/* Tab toggle */}
+          <div style={{display:'flex', gap:3, background:'rgba(255,255,255,0.06)', borderRadius:99, padding:3}}>
+            {['player','queue'].map(v=>(
+              <button key={v} onClick={()=>setView(v)} style={{
+                padding:'5px 14px', borderRadius:99, border:'none', cursor:'pointer',
+                fontSize:12, fontWeight:500, transition:'all 0.2s',
+                background: view===v ? 'rgba(255,255,255,0.1)' : 'transparent',
+                color: view===v ? 'white' : 'rgba(255,255,255,0.4)',
+              }}>
+                {v==='player' ? '🎵 Player' : '📋 Queue'}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Player View */}
+        {view === 'player' && (
+          <div style={{padding:'28px 24px', display:'flex', flexDirection:'column', gap:24, alignItems:'center'}}>
+            <VinylArt song={currentSong} playing={playing} size={Math.min(window.innerWidth - 80, 260)}/>
+            <div style={{width:'100%', maxWidth:360}}>
+              <div style={{display:'flex', alignItems:'flex-start', justifyContent:'space-between', marginBottom:20}}>
+                <div style={{minWidth:0, flex:1}}>
+                  <p style={{fontSize:20, fontWeight:700, letterSpacing:'-0.02em',
+                    whiteSpace:'nowrap', overflow:'hidden', textOverflow:'ellipsis'}}>
+                    {currentSong?.title || 'Select a song'}
+                  </p>
+                  <p style={{fontSize:14, color:'rgba(255,255,255,0.35)', marginTop:3}}>
+                    {currentSong?.artist || '—'}
+                  </p>
+                </div>
+                <button className="icon-btn" style={{
+                  color: currentSong && liked.has(currentSong.id) ? c1 : 'rgba(255,255,255,0.25)',
+                  flexShrink:0, marginLeft:8,
+                }} onClick={e=>currentSong&&toggleLike(currentSong.id,e)}>
+                  <HeartIcon filled={currentSong && liked.has(currentSong.id)}/>
+                </button>
+              </div>
+              <PlayerControls/>
+            </div>
+          </div>
+        )}
+
+        {/* Queue View */}
+        {view === 'queue' && (
+          <div style={{padding:'16px', display:'flex', flexDirection:'column', gap:12}}>
+            {/* Tabs + Add */}
+            <div style={{display:'flex', alignItems:'center', justifyContent:'space-between'}}>
+              <div style={{display:'flex', gap:3, background:'rgba(255,255,255,0.05)', borderRadius:99, padding:3}}>
+                {['all','liked'].map(t=>(
+                  <button key={t} onClick={()=>setTab(t)} style={{
+                    padding:'5px 14px', borderRadius:99, border:'none', cursor:'pointer',
+                    fontSize:12, fontWeight:500, transition:'all 0.2s',
+                    background: tab===t ? 'rgba(255,255,255,0.1)' : 'transparent',
+                    color: tab===t ? 'white' : 'rgba(255,255,255,0.4)',
+                  }}>
+                    {t==='all'?`All (${songs.length})`:`Liked (${liked.size})`}
+                  </button>
+                ))}
+              </div>
+              <button onClick={()=>fileInputRef.current.click()} style={{
+                display:'flex',alignItems:'center',gap:5,
+                padding:'6px 14px',borderRadius:99,border:'none',cursor:'pointer',
+                background:'rgba(167,139,250,0.15)',color:'#a78bfa',
+                fontSize:12,fontWeight:600,
+              }}>
+                <span>+</span> Add
+              </button>
+            </div>
+            <SongList/>
+          </div>
+        )}
+      </div>
+
+      {/* Mobile now playing bar */}
+      <div className="mobile-only mobile-bar" style={{flexDirection:'column', gap:10}}>
+        {/* Mini song info */}
+        <div style={{display:'flex', alignItems:'center', gap:12, marginBottom:4}}>
+          <div style={{
+            width:36, height:36, borderRadius:9, flexShrink:0,
+            background: currentSong ? `conic-gradient(${c1},${c2},${c1})` : 'rgba(255,255,255,0.06)',
+            display:'flex',alignItems:'center',justifyContent:'center',
+          }}>
+            {playing ? (
+              <div className="eq"><span/><span/><span/></div>
+            ) : <MusicIcon/>}
+          </div>
+          <div style={{flex:1, minWidth:0}}>
+            <p style={{fontSize:13,fontWeight:600,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>
+              {currentSong?.title || 'No song selected'}
+            </p>
+            <p style={{fontSize:11,color:'rgba(255,255,255,0.3)'}}>
+              {currentSong?.artist || '—'}
+            </p>
+          </div>
+          {/* Mini controls */}
+          <div style={{display:'flex', alignItems:'center', gap:4}}>
+            <button className="icon-btn" style={{padding:6}} onClick={handlePrev}><PrevIcon/></button>
+            <button style={{
+              width:40,height:40,borderRadius:50,border:'none',cursor:'pointer',
+              background:`linear-gradient(135deg,${c1},${c2})`,color:'black',
+              display:'flex',alignItems:'center',justifyContent:'center',
+            }} onClick={togglePlay}>
+              {playing ? <PauseIcon/> : <PlayIcon/>}
+            </button>
+            <button className="icon-btn" style={{padding:6}} onClick={handleNext}><NextIcon/></button>
+          </div>
+        </div>
+        {/* Mini progress */}
+        <div className="prog-wrap" onClick={handleProgressClick} onTouchEnd={handleProgressTouch} style={{height:3}}>
+          <div className="prog-fill" style={{width:`${progress}%`}}/>
+        </div>
+      </div>
+
+      <input ref={fileInputRef} type="file" accept="audio/*" multiple
+        style={{display:'none'}} onChange={e=>handleFiles(Array.from(e.target.files))}/>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
+</script>
+</body>
+</html>
